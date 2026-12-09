@@ -1,0 +1,215 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'anifranciscaomeje@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidUserAccount(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+             data.role in ['USER', 'ADMIN'] &&
+             data.proUnlocked is bool &&
+             data.verificationChannel in ['GOOGLE', 'EMAIL_OTP', 'SMS_OTP'] &&
+             data.channelVerified is bool &&
+             data.biometricEnabled is bool &&
+             data.windowStartedAtMs is int && data.windowStartedAtMs >= 0 &&
+             data.cooldownUntilMs is int && data.cooldownUntilMs >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCloudProject(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.platformName is string && data.platformName.size() >= 1 && data.platformName.size() <= 40 &&
+             data.aspectLabel is string && data.aspectLabel.size() >= 1 && data.aspectLabel.size() <= 16 &&
+             data.lutLabel is string && data.lutLabel.size() >= 1 && data.lutLabel.size() <= 40 &&
+             data.clipCount is int && data.clipCount >= 0 && data.clipCount <= 100 &&
+             data.totalDurationMs is int && data.totalDurationMs >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPaymentRequest(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             (!('userEmail' in data) || (data.userEmail is string && data.userEmail.size() <= 120)) &&
+             data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 80 &&
+             data.palmpayRef is string && data.palmpayRef.size() >= 4 && data.palmpayRef.size() <= 64 &&
+             data.amountNaira is int && data.amountNaira >= 100 && data.amountNaira <= 1000000 &&
+             data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAppConfig(data) {
+      return data.githubRepo is string && data.githubRepo.size() >= 3 && data.githubRepo.size() <= 120 &&
+             data.palmpayAccountName is string && data.palmpayAccountName.size() >= 2 && data.palmpayAccountName.size() <= 80 &&
+             data.palmpayAccountNumber is string && data.palmpayAccountNumber.size() >= 4 && data.palmpayAccountNumber.size() <= 40 &&
+             data.palmpayBankName is string && data.palmpayBankName.size() >= 2 && data.palmpayBankName.size() <= 40 &&
+             data.proPriceLabel is string && data.proPriceLabel.size() >= 2 && data.proPriceLabel.size() <= 60 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Admins registry (read/write denied to clients; managed via console or verified owner email)
+    match /admins/{adminUid} {
+      allow get: if isOwner(adminUid);
+      allow list, create, update, delete: if false;
+    }
+
+    // User profile & 2hr/10hr session window
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'role', 'proUnlocked',
+                         'verificationChannel', 'channelVerified', 'biometricEnabled',
+                         'windowStartedAtMs', 'cooldownUntilMs', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'role', 'proUnlocked',
+                         'verificationChannel', 'channelVerified', 'biometricEnabled',
+                         'windowStartedAtMs', 'cooldownUntilMs', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserAccount(incoming()) &&
+                       (
+                         isAdmin() ||
+                         (incoming().role == 'USER' && incoming().proUnlocked == false)
+                       );
+
+      allow update: if isValidId(userId) &&
+                       isValidUserAccount(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'displayName', 'role', 'proUnlocked', 'verificationChannel',
+                            'channelVerified', 'biometricEnabled', 'windowStartedAtMs',
+                            'cooldownUntilMs', 'updatedAt'
+                          ])) ||
+                         (isOwner(userId) &&
+                          incoming().role == existing().role &&
+                          incoming().proUnlocked == existing().proUnlocked &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'displayName', 'verificationChannel', 'channelVerified',
+                            'biometricEnabled', 'windowStartedAtMs', 'cooldownUntilMs', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if false;
+
+      // User-scoped cloud project metadata
+      match /projects/{projectId} {
+        allow get: if isValidId(userId) && isValidId(projectId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+        allow create: if isValidId(userId) && isValidId(projectId) &&
+                         isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'platformName', 'aspectLabel', 'lutLabel',
+                           'clipCount', 'totalDurationMs', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'platformName', 'aspectLabel', 'lutLabel',
+                           'clipCount', 'totalDurationMs', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidCloudProject(incoming());
+
+        allow update: if isValidId(userId) && isValidId(projectId) &&
+                         isOwner(userId) &&
+                         isValidCloudProject(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'platformName', 'aspectLabel', 'lutLabel',
+                           'clipCount', 'totalDurationMs', 'updatedAt'
+                         ]);
+
+        allow delete: if isValidId(userId) && isValidId(projectId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // PalmPay Pro upgrade verification submissions
+    match /payment_requests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (isAdmin() || existing().userId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+
+      allow create: if isValidId(requestId) &&
+                       isSignedIn() &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().keys().hasAll([
+                         'userId', 'senderName', 'palmpayRef', 'amountNaira',
+                         'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'userEmail', 'senderName', 'palmpayRef', 'amountNaira',
+                         'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidPaymentRequest(incoming());
+
+      allow update: if isValidId(requestId) &&
+                       isAdmin() &&
+                       isValidPaymentRequest(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    // Global App Config (GitHub release repo + PalmPay payment target)
+    match /app_config/{configId} {
+      allow get: if isValidId(configId) && isSignedIn();
+      allow list: if false;
+      allow create, update: if isValidId(configId) &&
+                               isAdmin() &&
+                               incoming().keys().hasAll([
+                                 'githubRepo', 'palmpayAccountName', 'palmpayAccountNumber',
+                                 'palmpayBankName', 'proPriceLabel', 'updatedAt'
+                               ]) &&
+                               incoming().keys().hasOnly([
+                                 'githubRepo', 'palmpayAccountName', 'palmpayAccountNumber',
+                                 'palmpayBankName', 'proPriceLabel', 'updatedAt'
+                               ]) &&
+                               isValidAppConfig(incoming());
+      allow delete: if false;
+    }
+  }
+}

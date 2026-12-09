@@ -1,0 +1,6 @@
+{
+  "name": "StrikeCut",
+  "description": "Demonic pro video editor for Blood Strike highlight clips with Media3 color grading, audio mixing, speed ramps, and 4K60 social exports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

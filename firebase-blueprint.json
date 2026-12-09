@@ -1,0 +1,241 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated StrikeCut user profile, Pro entitlement, and 2-hour/10-hour session window state.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this account."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name or gamer handle."
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address (PII, strictly owner or admin readable)."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["USER", "ADMIN"],
+          "description": "Account privilege tier."
+        },
+        "proUnlocked": {
+          "type": "boolean",
+          "description": "Whether Pro export and unlimited usage are unlocked."
+        },
+        "verificationChannel": {
+          "type": "string",
+          "enum": ["GOOGLE", "EMAIL_OTP", "SMS_OTP"],
+          "description": "Verification method used."
+        },
+        "channelVerified": {
+          "type": "boolean",
+          "description": "Whether the verification step succeeded."
+        },
+        "biometricEnabled": {
+          "type": "boolean",
+          "description": "Whether fingerprint/face quick unlock is enabled."
+        },
+        "windowStartedAtMs": {
+          "type": "integer",
+          "description": "Epoch ms when the current 2-hour active usage window started."
+        },
+        "cooldownUntilMs": {
+          "type": "integer",
+          "description": "Epoch ms when the 10-hour cooldown expires."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "role",
+        "proUnlocked",
+        "verificationChannel",
+        "channelVerified",
+        "biometricEnabled",
+        "windowStartedAtMs",
+        "cooldownUntilMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudProjectSummary": {
+      "title": "CloudProjectSummary",
+      "description": "Cloud-synced summary metadata of a user's highlight editing project.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Project title."
+        },
+        "platformName": {
+          "type": "string",
+          "description": "Target social platform name."
+        },
+        "aspectLabel": {
+          "type": "string",
+          "description": "Aspect ratio label."
+        },
+        "lutLabel": {
+          "type": "string",
+          "description": "Active color LUT preset."
+        },
+        "clipCount": {
+          "type": "integer",
+          "description": "Number of timeline clips."
+        },
+        "totalDurationMs": {
+          "type": "integer",
+          "description": "Total timeline duration in milliseconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on update."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "platformName",
+        "aspectLabel",
+        "lutLabel",
+        "clipCount",
+        "totalDurationMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PaymentRequest": {
+      "title": "PaymentRequest",
+      "description": "PalmPay transfer verification proof submitted by a user to unlock Pro features.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Submitting user UID."
+        },
+        "userEmail": {
+          "type": "string",
+          "description": "Submitting user email."
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Name on PalmPay transfer."
+        },
+        "palmpayRef": {
+          "type": "string",
+          "description": "PalmPay transaction reference code."
+        },
+        "amountNaira": {
+          "type": "integer",
+          "description": "Transfer amount in NGN."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "APPROVED", "REJECTED"],
+          "description": "Review status controlled by admin."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on submission."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on review."
+        }
+      },
+      "required": [
+        "userId",
+        "senderName",
+        "palmpayRef",
+        "amountNaira",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Remote app configuration for GitHub release repo and PalmPay billing details.",
+      "type": "object",
+      "properties": {
+        "githubRepo": {
+          "type": "string",
+          "description": "GitHub owner/repo slug for release update checks."
+        },
+        "palmpayAccountName": {
+          "type": "string",
+          "description": "Recipient PalmPay account name."
+        },
+        "palmpayAccountNumber": {
+          "type": "string",
+          "description": "Recipient PalmPay account number."
+        },
+        "palmpayBankName": {
+          "type": "string",
+          "description": "Bank or wallet provider name."
+        },
+        "proPriceLabel": {
+          "type": "string",
+          "description": "Display price for Pro upgrade."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on config update."
+        }
+      },
+      "required": [
+        "githubRepo",
+        "palmpayAccountName",
+        "palmpayAccountNumber",
+        "palmpayBankName",
+        "proPriceLabel",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Per-user account state, session timer, and Pro entitlement."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/CloudProjectSummary" },
+      "description": "User-scoped highlight project metadata."
+    },
+    "/payment_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/PaymentRequest" },
+      "description": "PalmPay Pro upgrade verification submissions."
+    },
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Global GitHub release repo and PalmPay billing configuration."
+    }
+  }
+}
